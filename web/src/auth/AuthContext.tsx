@@ -158,7 +158,29 @@ const local = {
 
 /* ---------------- Supabase helpers ---------------- */
 
-function supabaseError(message: string, code?: string): AuthError {
+const UNREACHABLE =
+  "Code+ can't reach its sign-in service right now. Try again in a few minutes. If it keeps happening, the Supabase project may be paused.";
+
+interface SupabaseAuthFailure {
+  message: string;
+  code?: string;
+  status?: number;
+  name?: string;
+}
+
+/** True when the request never got an answer from Supabase (offline, paused project, blocked). */
+function isUnreachable(e: SupabaseAuthFailure): boolean {
+  return (
+    e.name === 'AuthRetryableFetchError' ||
+    e.status === 0 ||
+    (e.status !== undefined && e.status >= 520) ||
+    /failed to fetch|networkerror|load failed/i.test(e.message)
+  );
+}
+
+function supabaseError(error: SupabaseAuthFailure): AuthError {
+  if (isUnreachable(error)) return new AuthError(UNREACHABLE);
+  const { message, code } = error;
   switch (code) {
     case 'invalid_credentials':
       return new AuthError('Email or password is incorrect.', 'password');
@@ -216,6 +238,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     backend === 'supabase' ? null : { github: true, google: true },
   );
 
+  const [authUnreachable, setAuthUnreachable] = useState(false);
+
   // Supabase: restore the session and follow sign-in / sign-out events.
   useEffect(() => {
     if (!supabase) return;
@@ -232,9 +256,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } })
       .then((r) => (r.ok ? r.json() : null))
       .then((s: { external?: Record<string, boolean> } | null) => {
-        if (alive) setProviders({ github: Boolean(s?.external?.github), google: Boolean(s?.external?.google) });
+        // No answer means we don't know, not that the provider is off.
+        if (!alive) return;
+        setAuthUnreachable(!s);
+        setProviders(s ? { github: Boolean(s.external?.github), google: Boolean(s.external?.google) } : null);
       })
-      .catch(() => alive && setProviders({ github: false, google: false }));
+      .catch(() => {
+        if (!alive) return;
+        setAuthUnreachable(true);
+        setProviders(null);
+      });
     return () => {
       alive = false;
       data.subscription.unsubscribe();
@@ -291,7 +322,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (supabase) {
         setRememberSession(remember);
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) throw supabaseError(error.message, error.code);
+        if (error) throw supabaseError(error);
         return null;
       }
       const u = demoMode
@@ -320,7 +351,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           password,
           options: { data: { username: username.trim() }, emailRedirectTo: redirectTo('/problems') },
         });
-        if (error) throw supabaseError(error.message, error.code);
+        if (error) throw supabaseError(error);
         // With confirmations on, an address that already has an account comes back with no identities.
         if (data.user && data.user.identities && data.user.identities.length === 0) {
           throw new AuthError('An account already uses that email. Sign in instead.', 'email');
@@ -341,12 +372,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (provider: Provider) => {
       const name = provider === 'github' ? 'GitHub' : 'Google';
       if (supabase) {
+        if (authUnreachable) throw new AuthError(UNREACHABLE);
         if (providers && !providers[provider]) {
           throw new AuthError(`${name} sign-in isn't switched on for Code+ yet. Use your email and password for now.`);
         }
         setRememberSession(true);
         const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo('/problems') } });
-        if (error) throw supabaseError(error.message, error.code);
+        if (error) throw supabaseError(error);
         return;
       }
       if (!demoMode) {
@@ -358,7 +390,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLocalUser(u);
       return u;
     },
-    [demoMode, providers],
+    [demoMode, providers, authUnreachable],
   );
 
   const signInDemo = useCallback(async () => {
@@ -381,19 +413,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resendConfirmation = useCallback(async (email: string) => {
     if (!supabase) return;
     const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: redirectTo('/problems') } });
-    if (error) throw supabaseError(error.message, error.code);
+    if (error) throw supabaseError(error);
   }, []);
 
   const requestPasswordReset = useCallback(async (email: string) => {
     if (!supabase) return;
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirectTo('/reset-password') });
-    if (error) throw supabaseError(error.message, error.code);
+    if (error) throw supabaseError(error);
   }, []);
 
   const updatePassword = useCallback(async (password: string) => {
     if (!supabase) throw new AuthError('Password changes need the Code+ server.');
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) throw supabaseError(error.message, error.code);
+    if (error) throw supabaseError(error);
   }, []);
 
   const canCreateProblems = Boolean(user) && (demoMode || user?.role === 'admin');
