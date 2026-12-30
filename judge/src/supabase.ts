@@ -12,7 +12,8 @@ async function call(path: string, init: RequestInit = {}): Promise<Response> {
     ...init,
     headers: {
       apikey: config.supabaseServiceKey,
-      Authorization: `Bearer ${config.supabaseServiceKey}`,
+      // New-style secret keys (sb_secret_...) aren't JWTs and go in apikey only; legacy service_role keys go in both.
+      ...(config.supabaseServiceKey.startsWith('sb_') ? {} : { Authorization: `Bearer ${config.supabaseServiceKey}` }),
       ...(init.headers ?? {}),
     },
   });
