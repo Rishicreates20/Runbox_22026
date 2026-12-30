@@ -73,7 +73,11 @@ async function authenticate(req: http.IncomingMessage): Promise<Caller> {
   if (config.apiKey && judgeKey) {
     const a = Buffer.from(judgeKey);
     const b = Buffer.from(config.apiKey);
-    if (a.length === b.length && timingSafeEqual(a, b)) return { key: 'app', user: null };
+    if (a.length === b.length && timingSafeEqual(a, b)) {
+      // The calling app may name its own user, so each one gets their own run slots.
+      const who = String(req.headers['x-judge-user'] ?? '').trim().slice(0, 128);
+      return { key: who ? `app:${who}` : 'app', user: null };
+    }
     throw new HttpError(401, 'The judge key is wrong.');
   }
   const auth = String(req.headers.authorization ?? '');
@@ -96,7 +100,7 @@ function cors(req: http.IncomingMessage, res: http.ServerResponse) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Judge-Key');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Judge-Key, X-Judge-User');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Max-Age', '600');
   }

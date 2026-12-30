@@ -48,13 +48,13 @@ The sandbox rootfs is built from dpkg's file lists of GCC, Python, coreutils and
 
 `language` is `cpp`, `c` or `py`. Without `problemId`, `/run` uses 2 s, 256 MB and 16 MB of output.
 
-**Auth.** Code+ sends the signed-in user's Supabase access token as `Authorization: Bearer ...`; the judge checks it with Supabase Auth. Another app (for example StudyPilot) can instead send a shared secret as `X-Judge-Key`, set with `JUDGE_API_KEY`. Its submissions are judged but not saved to Code+'s history. With neither Supabase nor a key configured the judge is open, which is only for local development.
+**Auth.** Code+ sends the signed-in user's Supabase access token as `Authorization: Bearer ...`; the judge checks it with Supabase Auth. Another app (for example StudyPilot) can instead send a shared secret as `X-Judge-Key`, set with `JUDGE_API_KEY`. Its submissions are judged but not saved to Code+'s history. It can also send `X-Judge-User` with its own id for the learner, so each learner gets their own limit of two runs and one submission at a time instead of sharing them. With neither Supabase nor a key configured the judge is open, which is only for local development.
 
 ```js
 // From another app's backend. Keep the key on the server, never in browser code.
 const res = await fetch('https://judge.example.com/run', {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'X-Judge-Key': process.env.JUDGE_API_KEY },
+  headers: { 'Content-Type': 'application/json', 'X-Judge-Key': process.env.JUDGE_API_KEY, 'X-Judge-User': learnerId },
   body: JSON.stringify({
     language: 'py',
     source: 'print(sum(map(int, input().split())))',
