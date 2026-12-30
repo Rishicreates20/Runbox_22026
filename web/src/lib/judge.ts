@@ -1,5 +1,6 @@
 import { LANGUAGES } from '../data/languages';
-import { API_URL, api, sleep } from './config';
+import { JUDGE_URL, sleep } from './config';
+import { supabase } from './supabase';
 import type {
   CaseResult,
   JudgeReport,
@@ -26,6 +27,8 @@ export interface SubmitRequest {
   problem: Problem;
   language: Language;
   source: string;
+  /** Storage path of an uploaded solution file, so the judge can save it with the submission. */
+  filePath?: string;
 }
 
 export interface JudgeOptions {
@@ -43,8 +46,34 @@ export interface JudgeClient {
 }
 
 /* ------------------------------------------------------------------ */
-/* Remote judge: talks to the Code+ API, which runs runbox server-side. */
+/* Remote judge: talks to the Code+ judge server, which runs runbox.    */
 /* ------------------------------------------------------------------ */
+
+/** Calls the judge, signed in with the Supabase session when there is one (cookies otherwise). */
+async function judgeApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (supabase) {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`;
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${JUDGE_URL}${path}`, { credentials: supabase ? 'omit' : 'include', ...init, headers });
+  } catch {
+    throw new Error('The judge server could not be reached. Try again in a moment.');
+  }
+  if (!res.ok) {
+    let message = `The judge answered ${res.status}.`;
+    try {
+      const body = (await res.json()) as { error?: string };
+      message = body.error ?? message;
+    } catch {
+      /* keep the generic message */
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as T;
+}
 
 interface SubmissionStatus {
   status: 'queued' | 'compiling' | 'running' | 'done';
@@ -56,14 +85,14 @@ class RemoteJudge implements JudgeClient {
   readonly mode = 'remote' as const;
 
   run(req: RunRequest, opts: JudgeOptions = {}): Promise<RunReport> {
-    return api<RunReport>('/run', {
+    return judgeApi<RunReport>('/run', {
       method: 'POST',
       signal: opts.signal,
       body: JSON.stringify({
         problemId: req.problem.id,
         language: req.language,
         source: req.source,
-        cases: req.cases.map((c) => c.input),
+        cases: req.cases.map((c) => ({ input: c.input, output: c.output })),
       }),
     });
   }
@@ -72,13 +101,13 @@ class RemoteJudge implements JudgeClient {
     req: SubmitRequest,
     opts: JudgeOptions & { onProgress: (tests: TestResult[]) => void },
   ): Promise<JudgeReport> {
-    const { id } = await api<{ id: string }>('/submissions', {
+    const { id } = await judgeApi<{ id: string }>('/submissions', {
       method: 'POST',
       signal: opts.signal,
-      body: JSON.stringify({ problemId: req.problem.id, language: req.language, source: req.source }),
+      body: JSON.stringify({ problemId: req.problem.id, language: req.language, source: req.source, filePath: req.filePath }),
     });
     for (;;) {
-      const s = await api<SubmissionStatus>(`/submissions/${encodeURIComponent(id)}`, { signal: opts.signal });
+      const s = await judgeApi<SubmissionStatus>(`/submissions/${encodeURIComponent(id)}`, { signal: opts.signal });
       opts.onProgress(s.tests);
       if (s.status === 'done' && s.report) return s.report;
       await sleep(400, opts.signal);
@@ -327,4 +356,4 @@ function runboxJSON(verdict: Verdict, cpuMs: number, memoryKb: number, problem: 
   }
 }
 
-export const judge: JudgeClient = API_URL ? new RemoteJudge() : new DemoJudge();
+export const judge: JudgeClient = JUDGE_URL ? new RemoteJudge() : new DemoJudge();

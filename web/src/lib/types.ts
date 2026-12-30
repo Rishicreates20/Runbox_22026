@@ -89,6 +89,9 @@ export interface JudgeReport {
   tests: TestResult[];
   raw: RunboxResult | null;
   compileOutput?: string;
+  /** True when the judge server already saved this submission (it is then the source of truth). */
+  saved?: boolean;
+  submissionId?: string;
 }
 
 export interface Submission {
