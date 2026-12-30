@@ -1,0 +1,18 @@
+{
+  "name": "codeplus-judge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Code+ judge API: compiles and runs submissions inside runbox",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/server.ts",
+    "gen-tests": "python3 tests/generate.py data",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/e2e.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "~5.9"
+  }
+}

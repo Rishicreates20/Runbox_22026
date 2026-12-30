@@ -1,6 +1,9 @@
 /** Base URL of the Code+ API. Empty means demo mode: auth and judging run in the browser. */
 export const API_URL: string = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
 
+/** Base URL of the Code+ judge server (judge/ in this repo). Falls back to the custom API. Empty means the judge is simulated. */
+export const JUDGE_URL: string = ((import.meta.env.VITE_JUDGE_URL ?? '').trim() || API_URL).replace(/\/+$/, '');
+
 /** Supabase project for real accounts, problems, submissions and uploads. */
 export const SUPABASE_URL: string = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
 export const SUPABASE_ANON_KEY: string = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();

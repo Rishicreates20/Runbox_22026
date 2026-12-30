@@ -53,11 +53,13 @@ One-time setup in the Supabase dashboard:
    update public.profiles set role = 'admin' where username = 'your_username';
    ```
 
-Judging is still simulated in the browser in this mode (see below), so verdicts are not proof of a correct solution until a runbox judge server is connected.
+### Real judging
+
+Set `VITE_JUDGE_URL` to a running [Code+ judge](../judge/README.md). Run and Submit then compile and execute the code inside runbox on the server, against real hidden tests, and the judge saves each submission itself. The app sends the user's Supabase access token with every call. Without `VITE_JUDGE_URL` (and without `VITE_API_URL`), judging is simulated in the browser as described under demo mode.
 
 ### Demo mode
 
-With no Supabase and no `VITE_API_URL` set, the app runs in **demo mode**. Accounts, sessions, drafts and submissions live in `localStorage`, and an in-browser judge simulates runbox:
+With no Supabase and no `VITE_API_URL` set, the app runs in **demo mode**. Without `VITE_JUDGE_URL`, the judge is simulated in every mode. Accounts, sessions, drafts and submissions live in `localStorage`, and an in-browser judge simulates runbox:
 
 - Submitting the untouched starter code gives Wrong Answer. Any other code gives Accepted.
 - The **Demo judge** menu in the console forces any verdict (TLE, MLE, RE, SV, OLE, CE, IE) so every result state can be previewed.
@@ -67,7 +69,7 @@ The demo judge does not execute code. Custom test input needs a real server.
 
 ### Custom API
 
-To use your own server instead, set `VITE_API_URL`. The app then calls these endpoints, with cookies included:
+To use your own server instead, set `VITE_API_URL`. The app then calls these endpoints, with cookies included. The judge endpoints (`/run` and `/submissions`) go to `VITE_JUDGE_URL` when it is set, and the server in [`judge/`](../judge/README.md) implements them:
 
 | Method & path | Body | Response |
 |---|---|---|

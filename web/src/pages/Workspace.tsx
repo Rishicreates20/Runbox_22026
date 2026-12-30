@@ -193,7 +193,7 @@ function Workspace({ problem }: { problem: Problem }) {
       setTests(r.tests);
       setPhase('done');
       recordSubmission(userId, {
-        id: newId(),
+        id: r.submissionId ?? newId(),
         problemId: problem.id,
         language: lang,
         verdict: r.verdict,
@@ -202,7 +202,7 @@ function Workspace({ problem }: { problem: Problem }) {
         failedTest: r.failedTest,
         createdAt: Date.now(),
         source: code,
-      }).catch((err: unknown) => setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'This submission could not be saved.' }));
+      }, undefined, r.saved).catch((err: unknown) => setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'This submission could not be saved.' }));
     } catch (e) {
       if (ac.signal.aborted) return;
       setError(e instanceof Error ? e.message : 'The judge could not be reached.');
@@ -842,7 +842,7 @@ function ResultView(props: {
         {sel?.stderr && <pre className="compile-out">{sel.stderr}</pre>}
         {noExpected && demoMode && (
           <p className="demo-note">
-            <Icon name="info" /> The demo judge replays expected outputs and cannot execute custom input. Set VITE_API_URL to a Code+ server to run it for real.
+            <Icon name="info" /> The demo judge replays expected outputs and cannot execute custom input. Set VITE_JUDGE_URL to a Code+ judge server to run it for real.
           </p>
         )}
       </div>

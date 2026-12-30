@@ -12,7 +12,8 @@ import { judge, type DemoOutcome } from '../lib/judge';
 import { findProblem, useProblems } from '../lib/problems';
 import { relativeTime } from '../lib/stats';
 import { loadLanguage, newId, saveDraft, saveLanguage } from '../lib/storage';
-import { recordSubmission, useSubmissions } from '../lib/submissions';
+import { supabase } from '../lib/supabase';
+import { recordSubmission, uploadSolutionFile, useSubmissions } from '../lib/submissions';
 import type { Difficulty, JudgeReport, Language, TestResult } from '../lib/types';
 import './Submit.css';
 
@@ -90,17 +91,26 @@ export function SubmitPage() {
     saveLanguage(lang);
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
     try {
-      const r = await judge.submit({ problem, language: lang, source: picked.src.text }, { signal: ac.signal, outcome, onProgress: setTests });
+      const blob = new Blob([picked.src.text], { type: 'text/plain' });
+      // A real judge saves the submission itself, so the file has to be stored first.
+      let filePath: string | undefined;
+      if (judge.mode === 'remote' && supabase) {
+        try {
+          filePath = await uploadSolutionFile(user.id, newId(), lang, blob);
+        } catch (e) {
+          setSaveWarning(e instanceof Error ? e.message : 'Your file could not be stored.');
+        }
+      }
+      const r = await judge.submit({ problem, language: lang, source: picked.src.text, filePath }, { signal: ac.signal, outcome, onProgress: setTests });
       setReport(r);
       setTests(r.tests);
       setPhase('done');
       // Open in editor shows exactly what was submitted.
       saveDraft(user.id, problem.id, lang, picked.src.text);
-      const blob = new Blob([picked.src.text], { type: 'text/plain' });
       recordSubmission(
         user.id,
         {
-          id: newId(),
+          id: r.submissionId ?? newId(),
           problemId: problem.id,
           language: lang,
           verdict: r.verdict,
@@ -109,8 +119,10 @@ export function SubmitPage() {
           failedTest: r.failedTest,
           createdAt: Date.now(),
           source: picked.src.text,
+          filePath,
         },
         blob,
+        r.saved,
       ).catch((e: unknown) => setSaveWarning(e instanceof Error ? e.message : 'This submission could not be saved.'));
     } catch (e) {
       if (ac.signal.aborted) return;

@@ -87,18 +87,35 @@ export function submissionsError(): string | null {
   return loadError;
 }
 
-/** Saves a judged submission. With Supabase, an uploaded file is stored too. */
-export async function recordSubmission(userId: string, sub: Submission, file?: File | Blob): Promise<void> {
+/** Stores an uploaded solution file in the user's folder of the `solutions` bucket and returns its path. */
+export async function uploadSolutionFile(userId: string, id: string, language: Language, file: File | Blob): Promise<string> {
+  if (!supabase) throw new Error('File storage needs Supabase.');
+  const filePath = `${userId}/${id}.${LANGUAGE_EXT[language]}`;
+  const { error } = await supabase.storage.from('solutions').upload(filePath, file, { contentType: 'text/plain', upsert: false });
+  if (error) throw new Error(`Your file could not be stored: ${error.message}`);
+  return filePath;
+}
+
+/**
+ * Saves a judged submission. With Supabase, an uploaded file is stored too.
+ * When the judge server has already saved the row (`savedByJudge`), it is only added to the list here.
+ */
+export async function recordSubmission(
+  userId: string,
+  sub: Submission,
+  file?: File | Blob,
+  savedByJudge = false,
+): Promise<void> {
   if (!supabase) {
     local.addSubmission(userId, sub);
     return;
   }
-  let filePath: string | undefined;
-  if (file) {
-    filePath = `${userId}/${sub.id}.${LANGUAGE_EXT[sub.language]}`;
-    const { error } = await supabase.storage.from('solutions').upload(filePath, file, { contentType: 'text/plain', upsert: false });
-    if (error) throw new Error(`Your file could not be stored: ${error.message}`);
+  if (savedByJudge) {
+    remote.set(userId, [sub, ...(remote.get(userId) ?? [])]);
+    emit();
+    return;
   }
+  const filePath = file ? await uploadSolutionFile(userId, sub.id, sub.language, file) : undefined;
   const saved: Submission = { ...sub, filePath };
   remote.set(userId, [saved, ...(remote.get(userId) ?? [])]);
   emit();

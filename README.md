@@ -10,6 +10,8 @@ sudo ./scripts/make-rootfs.sh /var/lib/runbox/rootfs --python /usr/bin/python3.1
 sudo python3 tests/run_tests.py         # 20 end-to-end checks
 ```
 
+The [Code+ judge server](judge/README.md) in `judge/` uses runbox to compile and run every submission for the Code+ web app in `web/`.
+
 ## Usage
 
 ```
